@@ -11,6 +11,7 @@ from src.agents.reviewer_agent import review_email_draft
 from src.agents.writer_agent import generate_ai_email
 from src.schemas import CompanyResearch, EmailDraft, EmailReview, Lead, SenderProfile
 from src.tools.web_search_tool import research_company_basic, search_company_with_tavily
+from src.tools.tavily_mcp_tool import search_company_with_tavily_mcp
 
 
 def parse_tool_json(value: str | dict[str, Any]) -> dict[str, Any]:
@@ -57,23 +58,34 @@ async def research_company_tool(
         recipient_email=recipient_email,
     )
 
-    query, search_results = search_company_with_tavily(
-        company_name=lead.company_name,
-        website=lead.website,
-        industry=lead.industry,
-        max_results=3,
-    )
+    try:
+        query, search_results = await search_company_with_tavily_mcp(
+            company_name=lead.company_name,
+            website=lead.website,
+            industry=lead.industry,
+            pain_point=lead.pain_point,
+            max_results=3,
+        )
+    except Exception as error:
+        print(f"[non-fatal] Tavily MCP search failed, using API fallback: {error}")
 
-    if not search_results:
-        research = research_company_basic(lead)
-    else:
-        research = await summarise_company_research(
-            lead=lead,
-            search_query=query,
-            search_results=search_results,
+        query, search_results = search_company_with_tavily(
+            company_name=lead.company_name,
+            website=lead.website,
+            industry=lead.industry,
+            max_results=3,
         )
 
-    return research.model_dump_json()
+        if not search_results:
+            research = research_company_basic(lead)
+        else:
+            research = await summarise_company_research(
+                lead=lead,
+                search_query=query,
+                search_results=search_results,
+            )
+
+        return research.model_dump_json()
 
 
 @function_tool

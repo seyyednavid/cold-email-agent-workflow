@@ -26,7 +26,7 @@ This first stable version uses:
 * OpenAI Agents SDK for the agent workflow
 * A manager agent to coordinate the workflow
 * Specialized agents for research, writing, reviewing, and improving
-* Tavily API through a Python tool wrapper for company research
+* Tavily MCP server for company research, with API fallback
 * Gmail API through a Python tool wrapper for Gmail draft creation
 * Gradio for the user interface
 * OpenAI tracing for debugging and inspecting agent/tool behavior
@@ -56,7 +56,6 @@ The current version is designed so that API-based tools can be replaced with MCP
 
 Planned MCP upgrades:
 
-* Replace Tavily API wrapper with Tavily MCP server
 * Replace Gmail API draft creation with official Gmail MCP server
 * Keep the same manager-agent workflow
 * Keep the same UI and human review process
@@ -234,8 +233,6 @@ This version does not guarantee email deliverability. Whether an email goes to i
 The app creates reviewable drafts, but final sending and deliverability are outside the agent workflow.
 
 Other limitations:
-
-* Tavily and Gmail are currently integrated through API/tool wrappers, not MCP servers.
 * Company research may sometimes be generic.
 * The reviewer may sometimes be conservative.
 * A recipient name field could improve personalization.
@@ -246,7 +243,6 @@ Other limitations:
 Planned improvements:
 
 * Add recipient name input
-* Add Tavily MCP integration
 * Add official Gmail MCP integration
 * Improve deliverability guidance
 * Add saved email history
@@ -287,7 +283,6 @@ The `credentials.json` and `token.json` files are used for Gmail authentication 
 
 Planned:
 
-* Replace Tavily API wrapper with Tavily MCP server
 * Replace Gmail API wrapper with Gmail MCP server
 * Keep the same user-facing workflow
 * Keep manual approval before sending/draft creation
