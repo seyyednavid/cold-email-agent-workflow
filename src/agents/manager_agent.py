@@ -51,6 +51,10 @@ Email safety rules:
 - Never place any question, CTA, calendar link, or extra sentence after "Best regards" or the sender name.
 - The final email body must end with the sender sign-off.
 
+- The email_quality_score must always match the final review overall_score.
+- The spam_risk must always match the final review spam_risk.
+- The research_source must come from the final CompanyResearch object used for writing the email. 
+
 Decision rules:
 - If the final review is still below 8, has unsupported claims, or has medium/high spam risk, return ready_to_send=false and explain the manual edit needed.
 - ready_to_send must be true only if:
@@ -64,9 +68,12 @@ Return a structured OutreachManagerUIResult.
 
 The fields must be:
 - research_summary: short company research summary.
+- research_source: the research source from the CompanyResearch object, for example tavily_mcp, tavily_api, tavily_external_search, fallback_user_input, or user_input_only.
 - final_subject: the final email subject.
 - final_body: the final email body only.
 - review_summary: short summary of the final review, including score, spam risk, and unsupported claims.
+- email_quality_score: the final review overall_score as an integer from 1 to 10.
+- spam_risk: the final review spam_risk value.
 - ready_to_send: true only if final review has no unsupported claims, spam risk is low, and score is at least 8.
 - recommended_next_action: one clear next action for the user.
 

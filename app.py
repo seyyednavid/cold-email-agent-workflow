@@ -128,9 +128,7 @@ div[data-testid="block-label"],
     padding: 0 !important;
 }
 
-/* Make all inner card layout areas white.
-   This removes the unwanted grey blocks that can appear under fields
-   when the opposite column has a taller textarea. */
+/* Make all inner card layout areas white */
 .section-card,
 .section-card > div,
 .section-card .gradio-row,
@@ -306,7 +304,6 @@ button:hover,
     background: #0f172a !important;
     border-color: #0f172a !important;
 }
-
 """
 
 
@@ -324,6 +321,7 @@ def build_lead_from_input(
     industry: str,
     target_role: str,
     pain_point: str,
+    recipient_name: str,
     recipient_email: str,
 ) -> Lead:
     """Create a validated lead from Gradio input."""
@@ -333,6 +331,7 @@ def build_lead_from_input(
         industry=industry.strip(),
         target_role=target_role.strip(),
         pain_point=pain_point.strip(),
+        recipient_name=clean_optional_text(recipient_name),
         recipient_email=clean_optional_text(recipient_email),
     )
 
@@ -371,48 +370,36 @@ async def run_manager_agent_from_ui(
     industry: str,
     target_role: str,
     pain_point: str,
+    recipient_name: str,
     recipient_email: str,
     sender_name: str,
     sender_company: str,
     sender_offer: str,
     credibility_notes: str,
     calendar_link: str,
-) -> tuple[str, str, str, str, str, str]:
+) -> tuple[str, str, str, str, str, str, str, str, str]:
     """Run the outreach manager agent and return UI fields."""
     if not AppConfig.has_openai_key():
         message = "Please add a valid OPENAI_API_KEY in your .env file."
-        return "", "", message, "No", message, "❌ Missing OpenAI API key."
+        return "", "", message, "Unknown", "N/A", "N/A", "No", message, "❌ Missing OpenAI API key."
 
     try:
-        lead = build_lead_from_input(
-            company_name=company_name,
-            website=website,
-            industry=industry,
-            target_role=target_role,
-            pain_point=pain_point,
-            recipient_email=recipient_email,
-        )
+        lead = build_lead_from_input(company_name=company_name, website=website, industry=industry, target_role=target_role, pain_point=pain_point, recipient_name=recipient_name, recipient_email=recipient_email)
     except ValidationError as error:
         message = format_validation_error(error)
-        return "", "", message, "No", message, "❌ Lead validation failed."
+        return "", "", message, "Unknown", "N/A", "N/A", "No", message, "❌ Lead validation failed."
 
     try:
-        sender = build_sender_from_input(
-            sender_name=sender_name,
-            sender_company=sender_company,
-            sender_offer=sender_offer,
-            credibility_notes=credibility_notes,
-            calendar_link=calendar_link,
-        )
+        sender = build_sender_from_input(sender_name=sender_name, sender_company=sender_company, sender_offer=sender_offer, credibility_notes=credibility_notes, calendar_link=calendar_link)
     except ValidationError as error:
         message = format_validation_error(error)
-        return "", "", message, "No", message, "❌ Sender validation failed."
+        return "", "", message, "Unknown", "N/A", "N/A", "No", message, "❌ Sender validation failed."
 
     try:
         result = await run_outreach_manager(lead, sender)
     except Exception as error:
         message = f"Something went wrong while running the manager agent:\n\n{error}"
-        return "", "", message, "No", message, "❌ Agent workflow failed."
+        return "", "", message, "Unknown", "N/A", "N/A", "No", message, "❌ Agent workflow failed."
 
     ready_text = "Yes" if result.ready_to_send else "No"
 
@@ -423,20 +410,17 @@ async def run_manager_agent_from_ui(
         + result.review_summary
     )
 
+    research_source_text = result.research_source or "Unknown"
+    quality_text = f"{result.email_quality_score}/10"
+    spam_risk_text = result.spam_risk.capitalize()
+
     status_message = (
         "✅ Final draft is ready for manual review."
         if result.ready_to_send
         else "⚠️ Final draft needs manual review before creating a Gmail draft."
     )
 
-    return (
-        result.final_subject,
-        result.final_body,
-        review_text,
-        ready_text,
-        result.recommended_next_action,
-        status_message,
-    )
+    return result.final_subject, result.final_body, review_text, research_source_text, quality_text, spam_risk_text, ready_text, result.recommended_next_action, status_message
 
 
 def create_draft_from_ui(
@@ -450,10 +434,7 @@ def create_draft_from_ui(
     is_ready = ready_to_send.strip().lower() == "yes"
 
     if not is_ready and not manual_approval:
-        return (
-            "⚠️ Draft was not created because the agent marked this email as not ready.\n\n"
-            "If you have manually reviewed and edited the subject/body, tick the manual approval checkbox and try again."
-        )
+        return "⚠️ Draft was not created because the agent marked this email as not ready.\n\nIf you have manually reviewed and edited the subject/body, tick the manual approval checkbox and try again."
 
     if not recipient_email or not recipient_email.strip():
         return "❌ Please enter a recipient email before creating a Gmail draft."
@@ -465,26 +446,18 @@ def create_draft_from_ui(
         return "❌ Please enter an email body before creating a Gmail draft."
 
     try:
-        result = create_gmail_draft(
-            recipient_email=recipient_email.strip(),
-            subject=subject.strip(),
-            body=body.strip(),
-        )
+        result = create_gmail_draft(recipient_email=recipient_email.strip(), subject=subject.strip(), body=body.strip())
 
         if is_ready:
-            return result
+            return f"✅ Gmail draft created using **Gmail API**.\n\n{result}"
 
-        return (
-            "✅ Gmail draft created after manual approval.\n\n"
-            "Note: The agent marked this email as not fully ready, but you approved it manually.\n\n"
-            f"{result}"
-        )
+        return f"✅ Gmail draft created after manual approval using **Gmail API**.\n\nNote: The agent marked this email as not fully ready, but you approved it manually.\n\n{result}"
 
     except Exception as error:
         return f"❌ Could not create Gmail draft: {error}"
 
 
-def load_waitrose_example() -> tuple[str, str, str, str, str, str, str, str, str, str, str]:
+def load_waitrose_example() -> tuple[str, str, str, str, str, str, str, str, str, str, str, str]:
     """Load a retail example into the UI."""
     return (
         "Waitrose",
@@ -492,28 +465,30 @@ def load_waitrose_example() -> tuple[str, str, str, str, str, str, str, str, str
         "Retail grocery and supermarket operations",
         "Store Operations Manager",
         "Long checkout queues during peak shopping hours and difficulty balancing staff allocation with customer demand",
+        "Sarah Ahmed",
         "test@example.com",
         "Navid Hejazi",
-        "QueueFlow AI",
-        "We are developing an AI-assisted workflow that helps retail teams review customer flow, queue pressure, and checkout activity using sensor observations and structured reporting.",
-        "This is an exploratory workflow. It can help structure queue-flow analysis and identify possible bottlenecks, but it does not claim guaranteed reductions in waiting time or completed retail case studies.",
+        "Tensator",
+        "We help organisations improve queue visibility, customer flow, and waiting-area management using queue management systems, call-forward technology, virtual queueing, and structured operational reporting.",
+        "Tensator is a queue-management and crowd-control specialist. Avoid guaranteed performance claims unless site-specific evidence is available.",
         "",
     )
 
 
-def load_airport_example() -> tuple[str, str, str, str, str, str, str, str, str, str, str]:
+def load_airport_example() -> tuple[str, str, str, str, str, str, str, str, str, str, str, str]:
     """Load an airport example into the UI."""
     return (
         "Birmingham Airport",
         "https://www.birminghamairport.co.uk",
         "Airport passenger flow and terminal operations",
         "Passenger Operations Manager",
-        "Passenger congestion during busy departure periods and difficulty identifying bottlenecks across waiting areas",
+        "Passenger congestion during busy departure periods and difficulty identifying bottlenecks across check-in, security, and waiting areas",
+        "James Taylor",
         "test@example.com",
         "Navid Hejazi",
-        "QueueFlow AI",
-        "We are developing an AI-assisted workflow that helps operations teams review passenger movement, queue pressure, and waiting-area congestion using camera/sensor observations and structured reporting.",
-        "This is an exploratory workflow. It can help structure passenger-flow analysis and identify possible bottlenecks, but it does not claim guaranteed improvements or completed airport case studies.",
+        "Tensator",
+        "We help airport teams improve queue visibility, passenger flow, and waiting-area management using queue management systems, call-forward technology, virtual queueing, and structured operational reporting.",
+        "Tensator is a queue-management and crowd-control specialist. Avoid guaranteed performance claims unless site-specific evidence is available.",
         "https://calendar.app.google/your-link",
     )
 
@@ -537,7 +512,6 @@ with gr.Blocks(
         </div>
         """
     )
-
 
     status_output = gr.Markdown("")
 
@@ -566,19 +540,24 @@ with gr.Blocks(
                     placeholder="Example: Airport passenger flow and terminal operations",
                 )
 
+                pain_point_input = gr.Textbox(
+                    label="Pain Point",
+                    lines=3,
+                    placeholder=(
+                        "Example: Passenger congestion during busy departure periods "
+                        "and difficulty identifying bottlenecks across waiting areas"
+                    ),
+                )
+
             with gr.Column(scale=1):
                 target_role_input = gr.Textbox(
                     label="Target Role",
                     placeholder="Example: Passenger Operations Manager",
                 )
 
-                pain_point_input = gr.Textbox(
-                    label="Pain Point",
-                    lines=4,
-                    placeholder=(
-                        "Example: Passenger congestion during busy departure periods "
-                        "and difficulty identifying bottlenecks across waiting areas"
-                    ),
+                recipient_name_input = gr.Textbox(
+                    label="Recipient Name",
+                    placeholder="Example: Sarah Ahmed",
                 )
 
                 recipient_email_input = gr.Textbox(
@@ -598,15 +577,15 @@ with gr.Blocks(
 
                 sender_company_input = gr.Textbox(
                     label="Sender Company",
-                    placeholder="Example: QueueFlow AI",
+                    placeholder="Example: Tensator",
                 )
 
                 sender_offer_input = gr.Textbox(
                     label="Sender Offer",
                     lines=5,
                     placeholder=(
-                        "Example: We are developing an AI-assisted workflow that helps "
-                        "operations teams review passenger movement and queue pressure."
+                        "Example: We help organisations improve queue visibility, "
+                        "customer flow, and waiting-area management."
                     ),
                 )
 
@@ -615,8 +594,8 @@ with gr.Blocks(
                     label="Credibility Notes",
                     lines=5,
                     placeholder=(
-                        "Example: This is an exploratory workflow. It does not claim "
-                        "guaranteed improvements or completed case studies."
+                        "Example: Tensator is a queue-management and crowd-control "
+                        "specialist. Avoid guaranteed claims unless evidence is available."
                     ),
                 )
 
@@ -624,7 +603,6 @@ with gr.Blocks(
                     label="Calendar Link",
                     placeholder="Example: https://calendar.app.google/your-link",
                 )
-
 
     run_manager_button = gr.Button(
         "Generate Final Email Draft",
@@ -650,20 +628,38 @@ with gr.Blocks(
         gr.Markdown("## 4. Review and Decision")
 
         with gr.Row():
-            ready_output = gr.Textbox(
-                label="Agent Safety Decision",
+            research_source_output = gr.Textbox(
+                label="Research Source",
                 lines=1,
                 interactive=False,
             )
 
-            next_action_output = gr.Textbox(
-                label="Recommended Next Action",
-                lines=3,
+            quality_score_output = gr.Textbox(
+                label="Quality Score",
+                lines=1,
                 interactive=False,
             )
 
+            spam_risk_output = gr.Textbox(
+                label="Spam Risk",
+                lines=1,
+                interactive=False,
+            )
+
+            ready_output = gr.Textbox(
+                label="Ready for Gmail Draft",
+                lines=1,
+                interactive=False,
+            )
+
+        next_action_output = gr.Textbox(
+            label="Recommended Next Action",
+            lines=3,
+            interactive=False,
+        )
+
         review_output = gr.Textbox(
-            label="Research + Final Review",
+            label="Research and Final Review",
             lines=10,
             interactive=False,
         )
@@ -674,8 +670,8 @@ with gr.Blocks(
         gr.HTML(
             """
             <div class="gmail-draft-note">
-                Create a Gmail draft after reviewing the final email.
-                The email will not be sent automatically.
+                Review the final email first. This button creates a Gmail draft only;
+                it will not send the email automatically.
             </div>
             """
         )
@@ -699,6 +695,7 @@ with gr.Blocks(
         industry_input,
         target_role_input,
         pain_point_input,
+        recipient_name_input,
         recipient_email_input,
     ]
 
@@ -719,6 +716,9 @@ with gr.Blocks(
             final_subject_output,
             final_body_output,
             review_output,
+            research_source_output,
+            quality_score_output,
+            spam_risk_output,
             ready_output,
             next_action_output,
             status_output,
@@ -750,7 +750,7 @@ with gr.Blocks(
     )
 
     clear_button.click(
-        fn=lambda: ("", "", "", "", "", "", "", "", "", "", ""),
+        fn=lambda: ("", "", "", "", "", "", "", "", "", "", "", ""),
         inputs=[],
         outputs=all_inputs,
     )

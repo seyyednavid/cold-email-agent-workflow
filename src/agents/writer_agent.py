@@ -44,6 +44,7 @@ Calendar and sign-off rules:
 - If included, place the calendar link before the sign-off.
 - Never place a CTA, question, calendar link, or extra sentence after "Best regards" or the sender name.
 - Do not infer the recipient name from the email address.
+- If recipient name is provided, use it naturally in the greeting.
 - If no recipient name is provided, use "Hello," or the target role.
 
 Style rules:
@@ -133,6 +134,7 @@ def build_email_prompt(
 ) -> str:
     """Build the prompt used to generate a cold email."""
     website = lead.website or "Not provided"
+    recipient_name = lead.recipient_name or "Not provided"
     recipient_email = lead.recipient_email or "Not provided"
     research_section = build_research_section(research)
     sender_section = build_sender_section(sender)
@@ -146,6 +148,7 @@ Website: {website}
 Industry: {lead.industry}
 Target role: {lead.target_role}
 Pain point: {lead.pain_point}
+Recipient name: {recipient_name}
 Recipient email: {recipient_email}
 
 Research notes:

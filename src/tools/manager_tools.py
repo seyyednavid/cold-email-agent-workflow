@@ -46,6 +46,7 @@ async def research_company_tool(
     industry: str,
     target_role: str,
     pain_point: str,
+    recipient_name: str | None = None,
     recipient_email: str | None = None,
 ) -> str:
     """Research a company using Tavily MCP first, Tavily API second, and basic fallback last."""
@@ -55,6 +56,7 @@ async def research_company_tool(
         industry=industry,
         target_role=target_role,
         pain_point=pain_point,
+        recipient_name=recipient_name,
         recipient_email=recipient_email,
     )
 

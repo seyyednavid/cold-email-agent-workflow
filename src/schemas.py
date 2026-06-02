@@ -4,30 +4,41 @@ from pydantic import BaseModel, Field
 
 class Lead(BaseModel):
     """Represent a sales lead used for email generation."""
-    
+
     company_name: str = Field(
-                              ...,
-                              min_length=1,
-                              description="Name of the target company.",)
+        ...,
+        min_length=1,
+        description="Name of the target company.",
+    )
+
     website: str | None = Field(
         default=None,
         description="Optional company website.",
     )
+
     industry: str = Field(
         ...,
         min_length=1,
         description="Industry or business area of the company.",
     )
+
     target_role: str = Field(
         ...,
         min_length=1,
         description="Job role or persona being contacted.",
     )
+
     pain_point: str = Field(
         ...,
         min_length=1,
         description="Main business problem to address.",
     )
+
+    recipient_name: str | None = Field(
+        default=None,
+        description="Optional recipient name used for email personalization.",
+    )
+
     recipient_email: str | None = Field(
         default=None,
         description="Optional recipient email address.",
@@ -36,6 +47,7 @@ class Lead(BaseModel):
     def to_preview_text(self) -> str:
         """Return a readable text summary of the lead."""
         website_value = self.website or "Not provided"
+        recipient_name_value = self.recipient_name or "Not provided"
         email_value = self.recipient_email or "Not provided"
 
         return f"""
@@ -55,6 +67,9 @@ Target Role:
 
 Pain Point:
 {self.pain_point}
+
+Recipient Name:
+{recipient_name_value}
 
 Recipient Email:
 {email_value}
@@ -442,22 +457,44 @@ class OutreachManagerUIResult(BaseModel):
         ...,
         description="Brief company research summary.",
     )
+
+    research_source: str = Field(
+        ...,
+        description="Source used for company research, such as tavily_mcp, tavily_api, or user_input_only.",
+    )
+
     final_subject: str = Field(
         ...,
         description="Final email subject.",
     )
+
     final_body: str = Field(
         ...,
         description="Final email body.",
     )
+
     review_summary: str = Field(
         ...,
         description="Short final review summary.",
     )
+
+    email_quality_score: int = Field(
+        ...,
+        ge=1,
+        le=10,
+        description="Final email quality score from 1 to 10.",
+    )
+
+    spam_risk: str = Field(
+        ...,
+        description="Final spam risk level: low, medium, or high.",
+    )
+
     ready_to_send: bool = Field(
         ...,
         description="Whether the email is safe for manual review.",
     )
+
     recommended_next_action: str = Field(
         ...,
         description="Recommended next user action.",
