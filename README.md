@@ -24,9 +24,9 @@ The assistant helps the user:
 1. Enter lead and sender information.
 2. Research the target company using Tavily MCP.
 3. Generate a personalized cold email.
-4. Review the email for clarity, spam risk, unsupported claims, personalization, and call-to-action quality.
+4. Review the email for clarity, personalization, spam risk, unsupported claims, and call-to-action quality.
 5. Improve the email when needed.
-6. Display the final research source, quality score, spam risk, and readiness decision.
+6. Display the research source, quality score, spam risk, and readiness decision.
 7. Create a Gmail draft after the user reviews the final result.
 
 The final sending decision always remains with the user.
@@ -39,6 +39,8 @@ This stable version includes:
 
 * Multi-agent workflow using the **OpenAI Agents SDK**
 * Company research using **Tavily MCP**
+* Tavily API fallback if MCP research is unavailable
+* Basic user-input fallback if external research fails
 * Gmail draft creation using the **Gmail API**
 * Structured data models using **Pydantic**
 * A clean **Gradio UI**
@@ -47,7 +49,7 @@ This stable version includes:
 * Research source display
 * Email quality score display
 * Spam risk display
-* Ready-for-draft decision
+* Ready-for-Gmail-draft decision
 * Manual approval checkbox
 * OpenAI tracing for debugging agent behavior
 
@@ -106,7 +108,7 @@ The app displays:
 
 This helps the user understand whether the draft is safe enough for manual review.
 
-![Gmail draft created](docs/images/03-gmail-draft-created.jpg)
+![Review and decision](docs/images/03-gmail-draft-created.jpg)
 
 ---
 
@@ -127,6 +129,7 @@ The main workflow is:
 ```text
 Lead input
 → Company research with Tavily MCP
+→ Tavily API fallback if needed
 → Email writing
 → Email review
 → Email improvement if needed
@@ -143,7 +146,7 @@ The outreach manager agent coordinates the workflow and calls the required tools
 
 ### Outreach Manager Agent
 
-Coordinates the full workflow. It decides when to research, write, review, improve, and return the final result.
+Coordinates the full workflow.
 
 It is responsible for:
 
@@ -151,6 +154,7 @@ It is responsible for:
 * Avoiding repeated unnecessary tool calls
 * Returning a structured result for the UI
 * Ensuring manual review remains required
+* Preventing automatic email sending
 
 ### Company Research Agent
 
@@ -236,7 +240,7 @@ Gmail draft creation is handled through the Gmail API for reliability and simpli
 
 A remote Gmail MCP integration and a local Gmail MCP wrapper were explored during development. The stable version uses Gmail API directly because it is simpler, more reliable, and easier to maintain for this local Gradio application.
 
-This gives the project a practical architecture:
+The final practical architecture is:
 
 ```text
 Research: Tavily MCP
@@ -313,8 +317,6 @@ cold_email_mcp/
 ├── app.py
 ├── README.md
 ├── requirements.txt
-├── credentials.json              # local only, not committed
-├── token.json                    # local only, not committed
 ├── docs/
 │   └── images/
 │       ├── 01-lead-sender.jpg
@@ -337,6 +339,31 @@ cold_email_mcp/
     └── schemas.py
 ```
 
+Sensitive local files such as `.env`, `credentials.json`, and `token.json` are intentionally not included in the project structure because they must not be committed.
+
+---
+
+## Requirements
+
+This project uses Python and the following main packages:
+
+```text
+gradio
+python-dotenv
+pydantic
+openai-agents
+tavily-python
+google-api-python-client
+google-auth-oauthlib
+google-auth-httplib2
+```
+
+Install all dependencies from `requirements.txt`:
+
+```bash
+pip install -r requirements.txt
+```
+
 ---
 
 ## Installation
@@ -348,25 +375,48 @@ python -m venv .venv
 source .venv/bin/activate
 ```
 
-Install requirements:
+Install the required packages:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-Create a `.env` file:
+Create a `.env` file in the project root:
 
 ```env
 OPENAI_API_KEY=your_openai_api_key
-TAVILY_API_KEY=your_tavily_api_key
 OPENAI_MODEL=gpt-4.1-mini
+APP_NAME=Cold Email MCP Assistant
+TAVILY_API_KEY=your_tavily_api_key
+```
+
+The project no longer requires Gmail MCP environment variables. Gmail draft creation is handled through the Gmail API.
+
+---
+
+## Environment Variables
+
+| Variable         | Required | Purpose                                                        |
+| ---------------- | -------: | -------------------------------------------------------------- |
+| `OPENAI_API_KEY` |      Yes | Used by the OpenAI Agents SDK to run the agent workflow.       |
+| `OPENAI_MODEL`   |      Yes | Defines the model used by the agents. Example: `gpt-4.1-mini`. |
+| `APP_NAME`       | Optional | Sets the Gradio app title.                                     |
+| `TAVILY_API_KEY` |      Yes | Used for Tavily company research and fallback search.          |
+
+Example:
+
+```env
+OPENAI_API_KEY=your_openai_api_key
+OPENAI_MODEL=gpt-4.1-mini
+APP_NAME=Cold Email MCP Assistant
+TAVILY_API_KEY=your_tavily_api_key
 ```
 
 ---
 
 ## Gmail Draft Setup
 
-Gmail draft creation uses local Google OAuth credentials.
+Gmail draft creation uses the Gmail API.
 
 Required local files:
 
@@ -375,9 +425,11 @@ credentials.json
 token.json
 ```
 
-These files are not included in the repository and must not be committed.
+These files are used for local Google OAuth authentication and must not be committed to GitHub.
 
-If Gmail draft creation is not configured, the research and email generation workflow can still be tested, but draft creation will fail until Gmail authentication is set up.
+The app creates Gmail drafts only. It does not send emails automatically.
+
+If Gmail authentication is not configured, the company research, email generation, review, and improvement workflow can still run, but Gmail draft creation will fail until the Gmail API credentials are set up.
 
 ---
 
@@ -432,6 +484,7 @@ Other limitations:
 * Gmail draft creation requires local Google OAuth setup.
 * The app creates drafts only; it does not send emails.
 * The app does not currently store lead history or generated emails in a database.
+* The app is currently designed for local use rather than production multi-user deployment.
 
 ---
 
@@ -447,6 +500,7 @@ Possible future improvements:
 * Add optional guardrails for input validation
 * Add authentication for multi-user deployment
 * Add campaign-level lead management
+* Add saved templates for different industries
 
 ---
 
@@ -474,6 +528,21 @@ TAVILY_API_KEY
 ```
 
 The `credentials.json` and `token.json` files are used for Gmail authentication and must remain private.
+
+Before pushing to GitHub, always check:
+
+```bash
+git status
+```
+
+Make sure these files are not staged:
+
+```text
+.env
+credentials.json
+token.json
+.venv/
+```
 
 ---
 
@@ -505,18 +574,6 @@ The `credentials.json` and `token.json` files are used for Gmail authentication 
 ### Previous Experiments
 
 A remote Gmail MCP integration and a local Gmail MCP wrapper were tested. The current stable version uses Gmail API directly for draft creation because it is more reliable and simpler for this local application.
-
----
-
-## Suggested Project Name
-
-**Cold Email MCP Assistant**
-
-Alternative names:
-
-* **Cold Outreach Agent Assistant**
-* **Cold Email Agent Workflow**
-* **MCP-Powered Outreach Assistant**
 
 ---
 
