@@ -48,7 +48,7 @@ async def research_company_tool(
     pain_point: str,
     recipient_email: str | None = None,
 ) -> str:
-    """Research a company using Tavily and summarise the results."""
+    """Research a company using Tavily MCP first, Tavily API second, and basic fallback last."""
     lead = Lead(
         company_name=company_name,
         website=website,
@@ -58,6 +58,9 @@ async def research_company_tool(
         recipient_email=recipient_email,
     )
 
+    research = None
+
+    # 1. Try Tavily MCP first
     try:
         query, search_results = await search_company_with_tavily_mcp(
             company_name=lead.company_name,
@@ -66,26 +69,52 @@ async def research_company_tool(
             pain_point=lead.pain_point,
             max_results=3,
         )
-    except Exception as error:
-        print(f"[non-fatal] Tavily MCP search failed, using API fallback: {error}")
 
-        query, search_results = search_company_with_tavily(
-            company_name=lead.company_name,
-            website=lead.website,
-            industry=lead.industry,
-            max_results=3,
-        )
-
-        if not search_results:
-            research = research_company_basic(lead)
-        else:
+        if search_results:
             research = await summarise_company_research(
                 lead=lead,
                 search_query=query,
                 search_results=search_results,
             )
 
-        return research.model_dump_json()
+            if research and research.company_summary and research.email_angle:
+                return research.model_dump_json()
+
+        print("[non-fatal] Tavily MCP returned no usable research results.")
+
+    except Exception as error:
+        print(f"[non-fatal] Tavily MCP research failed: {error}")
+
+    # 2. Try Tavily API fallback
+    try:
+        query, search_results = search_company_with_tavily(
+            company_name=lead.company_name,
+            website=lead.website,
+            industry=lead.industry,
+            pain_point=lead.pain_point,
+            max_results=3,
+        )
+
+        if search_results:
+            research = await summarise_company_research(
+                lead=lead,
+                search_query=query,
+                search_results=search_results,
+            )
+
+            if research and research.company_summary and research.email_angle:
+                return research.model_dump_json()
+
+        print("[non-fatal] Tavily API returned no usable research results.")
+
+    except Exception as error:
+        print(f"[non-fatal] Tavily API research failed: {error}")
+
+    # 3. Final fallback only if both Tavily MCP and Tavily API fail
+    print("[non-fatal] Using basic company research fallback.")
+    research = research_company_basic(lead)
+
+    return research.model_dump_json()
 
 
 @function_tool
@@ -97,7 +126,21 @@ async def write_email_tool(
     """Write a cold email using lead, sender, and research data."""
     lead = Lead.model_validate_json(lead_json)
     sender = SenderProfile.model_validate_json(sender_json)
-    research = CompanyResearch.model_validate_json(research_json)
+
+    try:
+        research_data = parse_tool_json(research_json)
+
+        if not research_data:
+            raise ValueError("research_json is empty")
+
+        research = CompanyResearch.model_validate(research_data)
+
+        if not research.company_summary or not research.email_angle:
+            raise ValueError("research_json is missing required research content")
+
+    except Exception as error:
+        print(f"[non-fatal] Invalid research_json in write_email_tool, using basic fallback: {error}")
+        research = research_company_basic(lead)
 
     email_draft = await generate_ai_email(
         lead=lead,

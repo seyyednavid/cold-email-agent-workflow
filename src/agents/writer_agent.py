@@ -27,6 +27,7 @@ Safety rules:
 - Do not claim guaranteed improvements.
 - If evidence is missing, use cautious wording.
 - If research_source is user_input_only, avoid presenting company-specific claims as verified.
+- If the research notes are basic fallback or user_input_only, keep company-specific claims cautious and avoid presenting them as externally verified.
 - Do not write "I noticed" unless the information came from verified external research.
 - Do not use placeholders such as [Your Name], [Our Company], [Company], or [Recipient Name].
 
